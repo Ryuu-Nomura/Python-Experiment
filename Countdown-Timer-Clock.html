@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>COUNTDOWN</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#10181c;color:#f6f4e8;font:16px system-ui,sans-serif}
+main{width:min(92vw,620px);padding:clamp(16px,4vw,40px);border:1px solid #405056;border-radius:18px;background:#19252a;box-shadow:0 24px 60px #0003}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{font-size:.85rem;letter-spacing:.18em;margin:0}
+#state{color:#95e0ca;font-size:.95rem}
+#clock{display:block;text-align:center;font:600 min(15vw,98px)/1.55 ui-monospace,monospace;letter-spacing:-.045em}
+.track{height:4px;background:#37454a;border-radius:4px;overflow:hidden}
+#fill{height:100%;width:0;background:#95e0ca}
+.fields,.actions{display:flex;gap:12px;margin-top:26px}
+label{flex:1;min-width:0;color:#c0ccce;font-size:.9rem}
+input,button{border:1px solid #526369;border-radius:9px;color:inherit;background:#10181c;font:inherit;padding:12px 4px}
+input{display:block;width:100%;text-align:center;margin-top:7px;color:#fff;font-size:1.3rem}
+button{flex:1;cursor:pointer;background:#28383e;font-weight:600}
+button:first-child{flex:2;background:#95e0ca;color:#10201e;border-color:transparent}
+button:hover{filter:brightness(1.1)}
+:focus-visible{outline:3px solid #96c9ff;outline-offset:3px}
+input:disabled{opacity:.6}
+#note{margin:16px 0 0;color:#b7c6ca;font-size:.9rem;min-height:1.5em}
+.done #clock,.done #state{color:#ffc077}
+</style>
+</head>
+<body>
+<main>
+<header><h1>COUNTDOWN</h1><span id="state" role="status">Ready</span></header>
+<div id="clock" role="timer">00:00:00</div>
+<div class="track"><div id="fill"></div></div>
+<form autocomplete="off">
+<div class="fields">
+<label>Hours<input inputmode="numeric" maxlength="2" value="0"></label>
+<label>Minutes<input inputmode="numeric" maxlength="4" value="0" autofocus></label>
+<label>Seconds<input inputmode="numeric" maxlength="6" value="0"></label>
+</div>
+<div class="actions"><button type="submit" id="start">Start</button><button type="button" id="reset">Reset</button><button type="button" id="clear">Clear</button></div>
+<p id="note" role="status"></p>
+</form>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const fields = Array.from(document.querySelectorAll('input'));
+let mode = 'Ready', duration = 0, remaining = 0, deadline = 0, timeout, audio;
+let tones = [];
+
+function display() {
+  const total = Math.ceil(remaining / 1000);
+  const parts = [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60];
+  byId('clock').textContent = parts.map(n => String(n).padStart(2, '0')).join(':');
+  byId('fill').style.width = (duration ? remaining / duration * 100 : 0) + '%';
+}
+
+function setMode(next, message = '') {
+  mode = next;
+  fields.forEach(field => field.disabled = next === 'Running');
+  byId('state').textContent = next;
+  byId('start').textContent = next === 'Running' ? 'Pause' : next === 'Paused' ? 'Resume' : 'Start';
+  byId('note').textContent = message;
+  document.body.classList.toggle('done', next === 'Finished');
+  document.title = next === 'Finished' ? 'Time is up — COUNTDOWN' : 'COUNTDOWN';
+  display();
+}
+
+function silence() {
+  tones.forEach(tone => tone.disconnect());
+  tones = [];
+}
+
+function preview() {
+  clearTimeout(timeout);
+  silence();
+  const [h,m,s] = fields.map(field => Number(field.value));
+  const seconds = h * 3600 + m * 60 + s;
+  const valid = fields.every(field => /^[0-9]*$/.test(field.value)) && seconds < 360000;
+  remaining = duration = valid ? seconds * 1000 : 0;
+  setMode('Ready', valid ? '' : 'Use whole numbers up to a total of 99:59:59.');
+}
+
+function chime() {
+  if (!audio || audio.state !== 'running') {
+    byId('note').textContent = 'Time is up. Sound is unavailable.';
+    return;
+  }
+  [660, 880, 990, 660, 880, 990].forEach((frequency, index) => {
+    const tone = audio.createOscillator();
+    const volume = audio.createGain();
+    const t = audio.currentTime + index * 0.33;
+    tone.frequency.value = frequency;
+    volume.gain.setValueAtTime(0, t);
+    volume.gain.linearRampToValueAtTime(0.18, t + 0.015);
+    volume.gain.exponentialRampToValueAtTime(0.0001, t + 0.31);
+    tone.connect(volume).connect(audio.destination);
+    tone.start(t);
+    tone.stop(t + 0.32);
+    tones.push(tone);
+  });
+}
+
+function tick() {
+  if (mode !== 'Running') return;
+  remaining = Math.max(0, deadline - Date.now());
+  if (remaining === 0) {
+    setMode('Finished', 'Time is up.');
+    chime();
+    return;
+  }
+  display();
+  timeout = setTimeout(tick, remaining % 1000 || 1000);
+}
+
+document.querySelector('form').addEventListener('submit', event => {
+  event.preventDefault();
+  if (mode === 'Running') {
+    clearTimeout(timeout);
+    remaining = Math.max(0, deadline - Date.now());
+    if (!remaining) tick();
+    else setMode('Paused');
+    return;
+  }
+  if (mode !== 'Paused') preview();
+  if (!remaining) {
+    if (!byId('note').textContent) byId('note').textContent = 'Enter a duration first.';
+    return;
+  }
+  try {
+    if (!audio) audio = new AudioContext();
+    audio.resume().catch(() => {});
+  } catch {}
+  deadline = Date.now() + remaining;
+  setMode('Running');
+  tick();
+});
+
+fields.forEach(field => {
+  field.addEventListener('input', preview);
+  field.addEventListener('focus', () => field.select());
+});
+function clearAll() {
+  fields.forEach(field => field.value = '0');
+  preview();
+  fields[1].focus();
+  fields[1].select();
+}
+byId('reset').addEventListener('click', preview);
+byId('clear').addEventListener('click', clearAll);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && mode === 'Running') {
+    clearTimeout(timeout);
+    tick();
+  }
+});
+clearAll();
+</script>
+</body>
+</html>
