@@ -34,7 +34,7 @@ class TimerApp:
             entry.grid(row=2, column=column, padx=5, pady=(3, 14))
             self.entries.append(entry)
 
-        self.display = ttk.Label(frame, text="00:06:00", font=("Monospace", 28, "bold"))
+        self.display = ttk.Label(frame, font=("Monospace", 28, "bold"))
         self.display.grid(row=3, column=0, columnspan=3, pady=(0, 14))
 
         self.start_button = ttk.Button(frame, text="Start", command=self.start)
