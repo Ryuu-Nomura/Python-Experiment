@@ -13,6 +13,7 @@ import sys
 import time
 
 
+# Set any six-digit RGB hex colour (RRGGBB) here for all three zones.
 DEFAULT_COLOR = "FF2F00"
 HIDRAW = Path("/sys/class/hidraw")
 DEV = Path("/dev")
@@ -32,7 +33,7 @@ TRANSIENT = {errno.EAGAIN, errno.EBUSY, errno.EIO, errno.EPIPE, errno.ETIMEDOUT,
 
 def parse_color(value):
     if not re.fullmatch(r"#?[0-9a-fA-F]{6}", value):
-        raise argparse.ArgumentTypeError("expected six hex digits, e.g. FF2F00")
+        raise argparse.ArgumentTypeError(f"expected six hex digits, e.g. {DEFAULT_COLOR}")
     return bytes.fromhex(value.lstrip("#"))
 
 
@@ -111,7 +112,7 @@ def apply(path, rgb, dry_run=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--color", type=parse_color, default=DEFAULT_COLOR,
-                        help="RGB hex colour (default FF2F00)")
+                        help="RGB hex colour (default %(default)s)")
     parser.add_argument("--dry-run", action="store_true",
                         help="verify the device without sending any reports")
     target = parser.add_mutually_exclusive_group()

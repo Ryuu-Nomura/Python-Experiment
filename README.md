@@ -4,9 +4,19 @@ Calculations GUI
 
 ## SteelSeries Aerox 3 RGB on Linux
 
-[**aerox-rgb.py**](aerox-rgb.py) sets all three lighting zones on the **wired Aerox 3** (USB ID `1038:1836`) to flame orange (`#FF2F00`) and exits. It uses Python 3 and Linux hidraw directly. There are no pip dependencies and OpenRGB can stay closed.
+[**aerox-rgb.py**](aerox-rgb.py) sets all three lighting zones on the **wired Aerox 3** (USB ID `1038:1836`) to any six-digit RGB hex colour and exits. The default is flame orange (`#FF2F00`). It uses Python 3 and Linux hidraw directly. There are no pip dependencies and OpenRGB can stay closed.
 
 The [mouse does not store custom colours](https://support.steelseries.com/hc/en-us/articles/15250138269837-Aerox-Mice-Onboard-Memory). The optional systemd setup reapplies the colour at boot and whenever the mouse is plugged in. It sends only RGB commands, leaving CPI, polling rate, button mappings and brightness unchanged.
+
+### Choose a colour
+
+**Replace `FF2F00` with any six-digit RGB hex code (`RRGGBB`)** in this line near the top of [aerox-rgb.py](aerox-rgb.py). Keep the quotation marks.
+
+```python
+DEFAULT_COLOR = "FF2F00"
+```
+
+Set it once before installing. The script uses that colour for all three zones when run manually, at boot and on reconnect. To change it after installation, edit the same line in `/usr/local/sbin/aerox-rgb.py` and reconnect the mouse.
 
 ### Try it once
 
@@ -17,7 +27,13 @@ These commands target Linux Mint 22.x on amd64 with systemd and udev. Save [the 
 /usr/bin/python3 -I ./aerox-rgb.py
 ```
 
-The first command checks the device, USB interface and HID descriptor without sending colour reports. The second sets the LEDs. For a different colour use `--color FF6600` or `--color '#FF6600'`. Quote a leading `#` in the shell.
+The first command checks the device, USB interface and HID descriptor without sending colour reports. The second sets the LEDs. To try a colour for one run without changing the default, replace `FF2F00` in this command.
+
+```bash
+/usr/bin/python3 -I ./aerox-rgb.py --color FF2F00
+```
+
+Uppercase and lowercase both work. If you include the leading `#`, quote the value in the shell as `--color '#FF2F00'`.
 
 With two matching mice connected, the script lists the USB ports and stops. Select one with `--port 1-3`, replacing `1-3` with the desired port. The port identifies the socket and can change when moving the mouse.
 
@@ -41,7 +57,7 @@ After=%i.device
 [Service]
 Type=oneshot
 ExecStartPre=/usr/bin/sleep 0.1
-ExecStart=/usr/bin/python3 -I -S /usr/local/sbin/aerox-rgb.py --syspath %f --color FF2F00
+ExecStart=/usr/bin/python3 -I -S /usr/local/sbin/aerox-rgb.py --syspath %f
 SyslogIdentifier=aerox-rgb
 TimeoutStartSec=10s
 NoNewPrivileges=yes
@@ -58,6 +74,8 @@ udevadm control --reload-rules
 )
 ```
 
+If an earlier installation includes `--color FF2F00` in the unit's `ExecStart` line, that argument overrides `DEFAULT_COLOR`. Remove the `--color` argument and its value, then run `systemctl daemon-reload` to use the script's default.
+
 ### Check a reconnect
 
 Unplug the mouse, reconnect it and check all three LEDs. Then read the current boot's log.
@@ -66,9 +84,9 @@ Unplug the mouse, reconnect it and check all three LEDs. Then read the current b
 journalctl -b -u 'aerox-rgb@*.service' -n 20 --no-pager -o short-precise
 ```
 
-A successful run logs `Sent 3 RGB reports for #FF2F00` and exits. An inactive one-shot service is normal. Udev starts it, so there is no `systemctl enable` step. With no entries, check the USB ID, the port filter and the rule. To watch future reconnects use `journalctl -b -f -n 0 -t aerox-rgb`.
+A successful run logs `Sent 3 RGB reports` followed by the selected hex colour and exits. An inactive one-shot service is normal. Udev starts it, so there is no `systemctl enable` step. With no entries, check the USB ID, the port filter and the rule. To watch future reconnects use `journalctl -b -f -n 0 -t aerox-rgb`.
 
-The **100 ms** wait starts after detection. If the log shows success but the LEDs revert to rainbow, try `sleep 0.25` or `sleep 1` in the unit. For a different automatic colour, edit `--color FF2F00` in the same unit. Run `systemctl daemon-reload` after editing and reconnect. Confirm boot behaviour separately by starting Linux with the mouse attached.
+The **100 ms** wait starts after detection. If the log shows success but the LEDs revert to rainbow, try `sleep 0.25` or `sleep 1` in the unit. Run `systemctl daemon-reload` after editing the unit and reconnect. Confirm boot behaviour separately by starting Linux with the mouse attached.
 
 ### Uninstall or roll back
 
